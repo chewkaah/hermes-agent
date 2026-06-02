@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "tomli_w"]
+requires = ["setuptools>=61.0,<83", "tomli_w>=1.0,<2"]
 build-backend = "_build_backend"
 backend-path = ["."]
 

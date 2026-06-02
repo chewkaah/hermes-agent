@@ -1335,7 +1335,7 @@ def _apply_env_overrides(config: GatewayConfig) -> None:
             config.platforms[Platform.SLACK].enabled = True
         else:
             slack_config = config.platforms[Platform.SLACK]
-            enabled_was_explicit = bool(slack_config.extra.pop("_enabled_explicit", False))
+            enabled_was_explicit = bool(slack_config.extra.get("_enabled_explicit", False))
             if not slack_config.enabled and not enabled_was_explicit:
                 # Top-level Slack settings such as channel prompts should not
                 # turn an env-token setup into a disabled platform. Only an
@@ -1884,6 +1884,28 @@ def _apply_env_overrides(config: GatewayConfig) -> None:
             # explicitly configured in YAML / env (existing_cfg with
             # enabled=True means the user wrote it themselves or another
             # env-var bridge enabled it — keep that decision).
+            #
+            # If the user explicitly set enabled: false in YAML (signalled
+            # by _enabled_explicit in extra), honour that even when the
+            # platform is currently disabled.  Without this check, the
+            # is_connected probe force-enables plugin platforms that the
+            # user intentionally turned off.  (See #31116, #32656.)
+            _was_explicitly_disabled = (
+                existing_cfg is not None
+                and not existing_cfg.enabled
+                and existing_cfg.extra.get("_enabled_explicit", False)
+            )
+            if _was_explicitly_disabled:
+                # User explicitly set enabled: false in YAML — honour that
+                # even though check_fn() says the SDK is importable.  Without
+                # this guard, the generic plugin loop force-enables platforms
+                # the user intentionally turned off.  (See #31116, #32656.)
+                logger.debug(
+                    "Plugin platform '%s' explicitly disabled (enabled: false in "
+                    "YAML) — skipping auto-enable",
+                    entry.name,
+                )
+                continue
             if existing_cfg is None or not existing_cfg.enabled:
                 if entry.is_connected is not None:
                     try:
@@ -1956,3 +1978,10 @@ def _apply_env_overrides(config: GatewayConfig) -> None:
                     )
     except Exception as e:
         logger.debug("Plugin platform enable pass failed: %s", e)
+
+    # Clean up internal _enabled_explicit flags that the shared-key bridge
+    # loop injects into PlatformConfig.extra.  These are consumed above
+    # (e.g. the Slack env-token logic, the generic plugin loop) but must
+    # not leak into user-visible extra dicts.
+    for _pconfig in config.platforms.values():
+        _pconfig.extra.pop("_enabled_explicit", None)

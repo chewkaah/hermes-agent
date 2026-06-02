@@ -745,7 +745,7 @@ class TestModelAutoCorrection:
 
 class TestLoadSttConfig:
     def test_returns_dict_when_import_fails(self):
-        with patch("hermes_agent_stt.transcription_tools._load_stt_config") as mock_load:
+        with patch("hermes_agent_stt._load_stt_config") as mock_load:
             mock_load.return_value = {}
             from hermes_agent_stt import _load_stt_config
             assert _load_stt_config() == {}
